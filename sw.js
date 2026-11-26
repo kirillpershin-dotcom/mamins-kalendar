@@ -2,7 +2,8 @@
 
 const scope = self.registration.scope;
 const cachePrefix = `mamins-kalendar:${scope}:`;
-const cacheName = `${cachePrefix}1`;
+const release = '2';
+const cacheName = cachePrefix + release;
 const entry = new URL('index.html', scope).href;
 const assets = [
   'index.html', 'manifest.webmanifest',
@@ -13,6 +14,11 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     await cache.addAll(assets.map(path => new Request(new URL(path, scope), {cache:'reload'})));
+    const html = await (await cache.match(entry)).text();
+    if (!html.includes(`name="calendar-release" content="${release}"`)) {
+      await caches.delete(cacheName);
+      throw new Error('Calendar release is not available yet');
+    }
     await self.skipWaiting();
   })());
 });
