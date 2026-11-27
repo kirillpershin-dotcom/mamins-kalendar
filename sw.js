@@ -2,7 +2,7 @@
 
 const scope = self.registration.scope;
 const cachePrefix = `mamins-kalendar:${scope}:`;
-const release = '3';
+const release = '4';
 const cacheName = cachePrefix + release;
 const entry = new URL('index.html', scope).href;
 const assets = [

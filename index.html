@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7edf2">
-  <meta name="calendar-release" content="3">
+  <meta name="calendar-release" content="4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Мамин календарь">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -30,7 +30,7 @@
     .workspace { display:grid; gap:18px; }
     .calendar-card, .side-card { background:#ffffffe6; backdrop-filter:blur(14px); border:1px solid #fff; border-radius:25px; box-shadow:var(--shadow); }
     .calendar-card { overflow:hidden; }
-    .calendar-card, .date-picker { touch-action:pan-y pinch-zoom; }
+    .calendar-card, .date-picker { touch-action:pan-y; touch-action:pan-y pinch-zoom; }
     .calendar-head { position:relative; padding:18px 12px; text-align:center; }
     .month-nav { display:grid; grid-template-columns:42px minmax(0,1fr) 42px; align-items:center; gap:8px; width:min(100%,388px); margin-inline:auto; }
     .month-nav .icon-btn { touch-action:pan-y pinch-zoom; }
@@ -58,13 +58,12 @@
     .side-event:hover { box-shadow:inset 0 0 0 1px var(--event-color); }
     .side-event .color-line { align-self:stretch; min-height:24px; border-radius:8px; background:var(--event-color); }
     .side-event .time-range { font-size:.84rem; font-variant-numeric:tabular-nums; }
-    .side-event strong { font-size:.93rem; overflow-wrap:anywhere; }
+    .side-event strong { font-size:.93rem; font-weight:500; overflow-wrap:anywhere; }
     .side-event .overlap-note { grid-column:2 / -1; color:#9f4057; font-size:.8rem; overflow-wrap:anywhere; }
     .empty { padding:8px 0; color:var(--muted); font-size:.88rem; }
-    .event { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; align-items:start; }
-    .event .event-title { white-space:normal; overflow:visible; overflow-wrap:anywhere; min-width:0; }
-    .event .dot { margin-top:3px; }
-    .event-list { align-content:start; }
+    .event { min-width:0; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+    .event .event-title { display:block; min-width:0; font-weight:500; }
+    .event-list { grid-template-columns:minmax(0,1fr); align-content:start; }
     .calendar-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     .bulk-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .event[aria-pressed="true"], .side-event[aria-pressed="true"] { outline:2px solid #5d4b75; outline-offset:-2px; }
@@ -106,10 +105,10 @@
       .offline { display:flex; order:1; margin-right:auto; padding:5px 10px; }
       .calendar-head { padding:12px; }
       .calendar-actions .quick-add { width:auto; flex:1; }
-      .event { display:block; min-height:28px; padding:4px 2px; line-height:1.18; }
-      .event .event-time { display:block; font-size:.65rem; }
+      .event { min-height:24px; padding:4px 2px; gap:0; font:500 .72rem/1.2 "Avenir Next Condensed","Arial Narrow",system-ui,sans-serif; }
+      .event .event-title { width:100%; }
       .event .conflict-marker { position:absolute; inset:2px 2px auto auto; line-height:1; }
-      .event.has-conflict .event-time { padding-inline-end:6px; }
+      .event.has-conflict { padding-inline-end:9px; }
     }
     @media (max-width:900px) {
       .calendar-head .today { display:none; }
@@ -736,22 +735,73 @@
     }
     function enableMonthSwipe(container, change) {
       let swipe = null, skipClick = false;
-      container.addEventListener('pointerdown', e => {
+      const heldEvent = () => moveId || press?.armed || suppressClick;
+      function begin(point, id) {
         skipClick = false;
-        if (moveId || !e.isPrimary || !['touch','pen'].includes(e.pointerType)) return;
         suppressClick = false;
-        swipe = {id:e.pointerId, x:e.clientX, y:e.clientY};
-      });
-      window.addEventListener('pointercancel', e => {
-        if (swipe?.id === e.pointerId) swipe = null;
-      });
-      window.addEventListener('pointerup', e => {
-        if (swipe?.id !== e.pointerId) return;
-        const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+        swipe = moveId ? null : {id, x:point.clientX, y:point.clientY, axis:null};
+      }
+      function update(e, point) {
+        if (heldEvent()) {
+          swipe = null;
+          return;
+        }
+        const x = Math.abs(point.clientX - swipe.x), y = Math.abs(point.clientY - swipe.y);
+        if (!swipe.axis && Math.max(x,y) >= 8) {
+          if (x > y * 1.15) {
+            swipe.axis = 'horizontal';
+            clearPress();
+          } else if (y > x * 1.15) {
+            swipe.axis = 'vertical';
+          }
+        }
+        if (swipe.axis === 'horizontal' && e.cancelable) e.preventDefault();
+      }
+      function finish(e, point) {
+        const gesture = swipe;
         swipe = null;
-        if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.5 || moveId || suppressClick) return;
+        if (heldEvent() || gesture.axis === 'vertical') return;
+        const dx = point.clientX - gesture.x, dy = point.clientY - gesture.y;
+        if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy) * 1.12) return;
+        if (e.cancelable) e.preventDefault();
+        clearPress();
         skipClick = true;
         change(dx < 0 ? 1 : -1);
+      }
+      container.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) {
+          swipe = null;
+          clearPress();
+          return;
+        }
+        const touch = e.touches[0];
+        begin(touch, touch.identifier);
+      }, {passive:true});
+      container.addEventListener('touchmove', e => {
+        if (e.touches.length !== 1) {
+          swipe = null;
+          return;
+        }
+        const touch = e.touches[0];
+        if (swipe?.id === touch.identifier) update(e,touch);
+      }, {passive:false});
+      container.addEventListener('touchend', e => {
+        const touch = Array.from(e.changedTouches).find(t => t.identifier === swipe?.id);
+        if (touch) finish(e,touch);
+      }, {passive:false});
+      container.addEventListener('touchcancel', () => { swipe = null; });
+      container.addEventListener('pointerdown', e => {
+        skipClick = false;
+        if (e.pointerType === 'pen' && e.isPrimary) begin(e,e.pointerId);
+      });
+      window.addEventListener('pointermove', e => {
+        if (e.pointerType === 'pen' && swipe?.id === e.pointerId) update(e,e);
+      });
+      window.addEventListener('pointerup', e => {
+        if (e.pointerType === 'pen' && swipe?.id === e.pointerId) finish(e,e);
+      });
+      window.addEventListener('pointercancel', e => {
+        if (e.pointerType === 'pen' && swipe?.id === e.pointerId) swipe = null;
       });
       container.addEventListener('click', e => {
         if (!skipClick || e.detail === 0) return;
