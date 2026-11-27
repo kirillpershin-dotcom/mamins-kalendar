@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7edf2">
-  <meta name="calendar-release" content="2">
+  <meta name="calendar-release" content="3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Мамин календарь">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -30,7 +30,12 @@
     .workspace { display:grid; gap:18px; }
     .calendar-card, .side-card { background:#ffffffe6; backdrop-filter:blur(14px); border:1px solid #fff; border-radius:25px; box-shadow:var(--shadow); }
     .calendar-card { overflow:hidden; }
-    .calendar-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:24px 25px 19px; }
+    .calendar-card, .date-picker { touch-action:pan-y pinch-zoom; }
+    .calendar-head { position:relative; padding:18px 12px; text-align:center; }
+    .month-nav { display:grid; grid-template-columns:42px minmax(0,1fr) 42px; align-items:center; gap:8px; width:min(100%,388px); margin-inline:auto; }
+    .month-nav .icon-btn { touch-action:pan-y pinch-zoom; }
+    .month-head-summary { margin-top:6px; }
+    .calendar-head .today { position:absolute; right:18px; top:18px; }
     h1 { margin:0; font-size:clamp(1.35rem,3vw,2rem); letter-spacing:-.04em; } .month-tools { display:flex; align-items:center; gap:8px; } .today { font-size:.9rem; }
     .weekdays, .month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
     .weekdays { padding:0 16px; color:#878092; font-size:.78rem; font-weight:800; text-align:center; text-transform:uppercase; letter-spacing:.04em; }
@@ -38,6 +43,7 @@
     .month-grid { border-top:1px solid var(--line); border-left:1px solid var(--line); }
     .day { position:relative; min-height:132px; padding:9px; border:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); background:transparent; text-align:left; color:var(--ink); transition:background .16s, box-shadow .16s; overflow:hidden; }
     .day:hover, .day:focus-visible { background:#faf7ff; z-index:1; } .day.selected { background:#f5f0ff; box-shadow:inset 0 0 0 2px #c5afea; z-index:2; } .day.other-month { color:#aaa4b0; background:#fcfbfd; }
+    .day { min-width:0; }
     .day.drag-over { background:#e6f7ee; box-shadow:inset 0 0 0 2px #91d1b2; } .day.moving-target { box-shadow:inset 0 0 0 2px #72b897; background:#edfbf4; }
     .date-num { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:27px; font-weight:800; font-size:.94rem; }
     .date-num time { display:grid; place-items:center; width:27px; height:27px; border-radius:50%; } .is-today .date-num time { color:#fff; background:#796398; }
@@ -55,7 +61,22 @@
     .side-event strong { font-size:.93rem; overflow-wrap:anywhere; }
     .side-event .overlap-note { grid-column:2 / -1; color:#9f4057; font-size:.8rem; overflow-wrap:anywhere; }
     .empty { padding:8px 0; color:var(--muted); font-size:.88rem; }
-    .event { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+    .event { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; align-items:start; }
+    .event .event-title { white-space:normal; overflow:visible; overflow-wrap:anywhere; min-width:0; }
+    .event .dot { margin-top:3px; }
+    .event-list { align-content:start; }
+    .calendar-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .bulk-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .event[aria-pressed="true"], .side-event[aria-pressed="true"] { outline:2px solid #5d4b75; outline-offset:-2px; }
+    .day-timeline { margin-top:18px; display:grid; gap:10px; min-width:0; }
+    .day-timeline h3 { margin:0; font-size:.95rem; }
+    .timeline-group { background:#f9f6fb; border-radius:12px; padding:9px; }
+    .timeline-scale { display:flex; justify-content:space-between; color:#655e70; font-size:.82rem; font-variant-numeric:tabular-nums; }
+    .timeline-track { position:relative; margin:5px 0 0; }
+    .timeline-bar { position:absolute; height:23px; padding:2px 4px; border:1px solid var(--event-color); border-radius:7px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.72rem; font-weight:700; color:#353044; background:#eee6fa; background:color-mix(in srgb,var(--event-color) 68%,transparent); }
+    .timeline-crossing { position:absolute; inset-block:0; pointer-events:none; border-inline:1px solid #894264; background:repeating-linear-gradient(135deg,#89426442 0 2px,transparent 2px 6px); z-index:1; }
+    .repeat-fields { display:grid; gap:8px; }
+    #eventForm input:not([type="color"]), #eventForm select { font-size:16px; }
     .event.holding { outline:2px solid #52856d; outline-offset:-2px; }
     .event .conflict-marker { flex:none; margin-left:auto; }
     .drawer-backdrop { position:fixed; inset:0; z-index:20; background:rgba(49,38,57,.25); opacity:0; pointer-events:none; transition:opacity .2s; } .drawer-backdrop.visible { opacity:1; pointer-events:auto; }
@@ -83,6 +104,15 @@
     @media (max-width:680px) {
       .topbar { flex-wrap:wrap; }
       .offline { display:flex; order:1; margin-right:auto; padding:5px 10px; }
+      .calendar-head { padding:12px; }
+      .calendar-actions .quick-add { width:auto; flex:1; }
+      .event { display:block; min-height:28px; padding:4px 2px; line-height:1.18; }
+      .event .event-time { display:block; font-size:.65rem; }
+      .event .conflict-marker { position:absolute; inset:2px 2px auto auto; line-height:1; }
+      .event.has-conflict .event-time { padding-inline-end:6px; }
+    }
+    @media (max-width:900px) {
+      .calendar-head .today { display:none; }
     }
   </style>
 </head>
@@ -96,12 +126,21 @@
       <input id="importFile" type="file" accept="application/json" hidden>
     </header>
     <p class="storage-warning" id="storageWarning" role="status" hidden>Браузер не сохраняет изменения. Выгрузите резервную копию перед закрытием календаря.</p>
-    <div class="calendar-actions"><button class="button primary quick-add" id="addBtn">+ Новое событие</button></div>
+    <div class="calendar-actions">
+      <button class="button primary quick-add" id="addBtn">+ Новое событие</button>
+      <button class="button soft" id="bulkBtn" type="button">Выбрать</button>
+      <div class="bulk-actions" id="bulkActions" hidden>
+        <span id="bulkCount" role="status"></span>
+        <button class="button danger" id="bulkDelete" type="button" disabled>Удалить</button>
+        <button class="button soft" id="bulkCancel" type="button">Отмена</button>
+      </div>
+    </div>
     <section class="workspace">
-      <section class="calendar-card" aria-label="Календарь месяца">
+      <section class="calendar-card" id="calendarCard" aria-label="Календарь месяца">
         <div class="calendar-head">
-          <div><h1 id="monthTitle">Месяц</h1><p class="subtle" id="monthSummary"></p></div>
-          <div class="month-tools"><button class="button today" id="todayBtn">Сегодня</button><button class="icon-btn" id="prevBtn" aria-label="Предыдущий месяц">‹</button><button class="icon-btn" id="nextBtn" aria-label="Следующий месяц">›</button></div>
+          <div class="month-nav"><button class="icon-btn" id="prevBtn" aria-label="Предыдущий месяц">‹</button><h1 id="monthTitle">Месяц</h1><button class="icon-btn" id="nextBtn" aria-label="Следующий месяц">›</button></div>
+          <button class="button today" id="todayBtn">Сегодня</button>
+          <p class="subtle month-head-summary" id="monthSummary"></p>
         </div>
         <div class="weekdays" aria-hidden="true"><div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div></div>
         <div class="month-grid" id="monthGrid"></div>
@@ -109,6 +148,7 @@
       <aside class="side-card" id="daySchedule" aria-labelledby="selectedTitle">
         <div class="side-title"><div><h2 id="selectedTitle">Выберите день</h2><p class="subtle" id="selectedInfo">Нажмите на дату в календаре</p></div></div>
         <div class="side-events" id="sideEvents"></div>
+        <section class="day-timeline" id="dayTimeline" aria-label="Наложения на шкале времени" hidden></section>
       </aside>
     </section>
   </main>
@@ -120,6 +160,16 @@
       <label id="singleDate">Дата<input id="eventDate" type="date" required></label>
       <div class="form-grid"><label>Начало<input id="eventStart" type="time" required></label><label>Окончание<input id="eventEnd" type="time" required></label></div>
       <label>Цвет события<input id="eventColor" type="color" value="#e7a1b6"></label>
+      <div class="repeat-fields" id="repeatFields">
+        <label>Периодичность<select id="repeatUnit">
+          <option value="">Один раз</option>
+          <option value="daily">Каждый день</option>
+          <option value="weekly">Каждую неделю</option>
+          <option value="monthly">Каждый месяц</option>
+          <option value="yearly">Каждый год</option>
+        </select></label>
+        <label id="repeatCountLabel" hidden>Сколько раз, включая первую дату<input id="repeatCount" type="number" min="2" max="60" step="1" value="6" disabled></label>
+      </div>
       <div id="newDates"></div>
       <div class="conflict-box" id="conflictBox" role="status"></div>
       <div class="event-tools" id="eventTools" hidden>
@@ -165,13 +215,15 @@
     const grid = $('#monthGrid'), drawer = $('#drawer'), backdrop = $('#backdrop'), form = $('#eventForm');
     const copyPanel = $('#copyPanel'), copyGrid = $('#copyGrid'), datePicker = $('#datePicker');
     const nativeDrag = matchMedia('(any-pointer: fine)').matches;
-    const pickedDates = new Set();
-    let pickerMonth, excludedDate, storageAvailable = true;
+    const pickedDates = new Set(), bulkIds = new Set();
+    let pickerMonth, excludedDate, storageAvailable = true, bulkMode = false, manualColor = false;
     let stored = readStore(), view = new Date(), selected = iso(new Date()), editingId = null, moveId = null, draggedId = null;
     view.setDate(1); view.setHours(12,0,0,0);
     function iso(d) { const x = new Date(d); x.setMinutes(x.getMinutes()-x.getTimezoneOffset()); return x.toISOString().slice(0,10); }
     function parseDate(s) { return new Date(s + 'T12:00:00'); }
     function uid() { return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+    function titleKey(title) { return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU'); }
+    function isColor(value) { return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value); }
     function normalizeBackup(data) {
       if (!Array.isArray(data?.events)) throw new Error('Нет списка событий');
       const ids = new Set();
@@ -184,17 +236,22 @@
           throw new Error('Неверное событие');
         }
         ids.add(id);
-        const eventColor = typeof color === 'string' && /^#[\da-f]{6}$/i.test(color) ? color.toLowerCase() : legacyColors.get(category) ?? defaultColor;
+        const eventColor = isColor(color) ? color.toLowerCase() : legacyColors.get(category) ?? defaultColor;
         return {id, title, date, start, end, color:eventColor};
       });
-      return {events};
+      const colors = Object.create(null);
+      for (const event of events) colors[titleKey(event.title)] = event.color;
+      for (const [title, color] of Object.entries(data.colors ?? {})) {
+        if (titleKey(title) && isColor(color)) colors[titleKey(title)] = color.toLowerCase();
+      }
+      return {events, colors};
     }
     function readStore() {
       let raw;
       try { raw = localStorage.getItem(KEY); }
       catch { storageAvailable = false; }
-      try { return raw ? normalizeBackup(JSON.parse(raw)) : {events:[]}; }
-      catch { return {events:[]}; }
+      try { return normalizeBackup(raw ? JSON.parse(raw) : {events:[]}); }
+      catch { return normalizeBackup({events:[]}); }
     }
     function save() {
       try {
@@ -216,7 +273,14 @@
         && event.start < other.end && other.start < event.end);
     }
     function getDayEvents(date) { return stored.events.filter(e=>e.date===date).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)||a.title.localeCompare(b.title,'ru')); }
-    function eventHtml(e) { const bad=timeConflict(e).length; return `<button class="event" draggable="${nativeDrag}" data-event="${escapeHtml(e.id)}" style="--event-color:${e.color}" title="${escapeHtml(e.title)} · ${e.start}–${e.end}${bad?' · есть наложение':''}"><i class="dot"></i><span class="event-time">${e.start}</span><span class="event-title">${escapeHtml(e.title)}</span>${bad?'<b class="conflict-marker" aria-label="Есть наложение">!</b>':''}</button>`; }
+    function bulkPressed(id) {
+      return bulkMode ? ' aria-pressed="' + bulkIds.has(id) + '"' : '';
+    }
+    function eventHtml(event) {
+      const overlap = timeConflict(event).length > 0;
+      return `<button class="event${overlap?' has-conflict':''}" draggable="${nativeDrag && !bulkMode}" data-event="${escapeHtml(event.id)}"${bulkPressed(event.id)} style="--event-color:${event.color}" title="${escapeHtml(event.title)} · ${event.start}–${event.end}${overlap?' · есть наложение':''}">
+        <i class="dot" aria-hidden="true"></i><span class="event-time">${event.start}</span><span class="event-title">${escapeHtml(event.title)}</span>${overlap?'<b class="conflict-marker" aria-label="Есть наложение">!</b>':''}</button>`;
+    }
     function escapeHtml(x) { return String(x).replace(/[&<>'"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
     function render() {
       $('#monthTitle').textContent = monthLabel(view);
@@ -224,10 +288,10 @@
       const total = stored.events.filter(e=>e.date.startsWith(iso(view).slice(0,7))).length; $('#monthSummary').textContent=total ? `${total} ${plural(total,['событие','события','событий'])} в этом месяце` : 'Тихий месяц — можно всё спланировать';
       const first = new Date(view.getFullYear(),view.getMonth(),1), offset=(first.getDay()+6)%7, start=new Date(first); start.setDate(1-offset); const today=iso(new Date());
       grid.innerHTML=''; for(let i=0;i<42;i++){ const d=new Date(start); d.setDate(start.getDate()+i); const date=iso(d), events=getDayEvents(date), other=d.getMonth()!==view.getMonth(); const conflicts=events.filter(e=>timeConflict(e).length).length;
-        const cell=document.createElement('div'); cell.tabIndex=0; cell.setAttribute('role','button'); cell.className=`day${other?' other-month':''}${date===selected?' selected':''}${date===today?' is-today':''}${moveId?' moving-target':''}`; cell.dataset.date=date; cell.setAttribute('aria-label', `${formatDate(date)}${events.length?', '+events.length+' событий':''}`); cell.innerHTML=`<span class="date-num"><time datetime="${date}">${d.getDate()}</time>${conflicts?'<span class="conflict-marker" title="Есть пересечения">!</span>':''}</span><span class="event-list">${events.slice(0,3).map(eventHtml).join('')}</span>${events.length>3?`<span class="more">ещё ${events.length-3}</span>`:''}`;
+        const cell=document.createElement('div'); cell.tabIndex=0; cell.setAttribute('role','button'); cell.className=`day${other?' other-month':''}${date===selected?' selected':''}${date===today?' is-today':''}${moveId?' moving-target':''}`; cell.dataset.date=date; cell.setAttribute('aria-label', `${formatDate(date)}${events.length?', '+events.length+' событий':''}`); cell.innerHTML=`<span class="date-num"><time datetime="${date}">${d.getDate()}</time>${conflicts?'<span class="conflict-marker" title="Есть наложения">!</span>':''}</span><span class="event-list">${events.map(eventHtml).join('')}</span>`;
         cell.addEventListener('click', e => {
           if (moveId) moveEvent(moveId, date);
-          else if (e.target.closest('.event')) openEditor(stored.events.find(event => event.id === e.target.closest('.event').dataset.event));
+          else if (e.target.closest('.event')) chooseEvent(e.target.closest('.event').dataset.event);
           else {
             setSelectedDate(date);
             render();
@@ -242,6 +306,7 @@
         });
         grid.append(cell);
       }
+      renderBulkActions();
       renderDaySchedule();
     }
     function plural(n, forms) { const k=n%100; if(k>=11&&k<=14)return forms[2]; const r=n%10; return r===1?forms[0]:r>=2&&r<=4?forms[1]:forms[2]; }
@@ -260,18 +325,93 @@
         : 'Пока ничего не запланировано';
       $('#sideEvents').innerHTML = events.length ? events.map(event => {
         const overlaps = timeConflict(event);
-        return `<button class="side-event" data-event="${escapeHtml(event.id)}" style="--event-color:${event.color}">
+        return `<button class="side-event" data-event="${escapeHtml(event.id)}"${bulkPressed(event.id)} style="--event-color:${event.color}">
           <i class="color-line" aria-hidden="true"></i>
           <span class="time-range">${event.start}–${event.end}</span>
           <strong>${escapeHtml(event.title)}</strong>
           ${overlaps.length ? `<small class="overlap-note">Наложение с: ${overlaps.map(other=>escapeHtml(other.title)).join(', ')}</small>` : ''}
         </button>`;
       }).join('') : '<div class="empty">Чтобы запланировать день, нажмите «Новое событие».</div>';
+      renderTimeline(events);
     }
     $('#sideEvents').onclick = e => {
       const button = e.target.closest('.side-event');
-      if (button) openEditor(stored.events.find(event => event.id === button.dataset.event));
+      if (button) chooseEvent(button.dataset.event);
     };
+    function chooseEvent(id) {
+      if (!bulkMode) {
+        openEditor(stored.events.find(event => event.id === id));
+        return;
+      }
+      if (bulkIds.has(id)) bulkIds.delete(id);
+      else bulkIds.add(id);
+      document.querySelectorAll('[data-event]').forEach(button => {
+        if (button.dataset.event === id) button.setAttribute('aria-pressed', bulkIds.has(id));
+      });
+      renderBulkActions();
+    }
+    function renderBulkActions() {
+      $('#bulkBtn').hidden = bulkMode;
+      $('#bulkActions').hidden = !bulkMode;
+      $('#addBtn').hidden = bulkMode;
+      $('#bulkCount').textContent = `Выбрано: ${bulkIds.size}`;
+      $('#bulkDelete').disabled = bulkIds.size === 0;
+    }
+    function endBulk() {
+      bulkMode = false;
+      bulkIds.clear();
+    }
+    $('#bulkBtn').onclick = () => {
+      if (moveId) cancelMove();
+      bulkMode = true;
+      render();
+    };
+    $('#bulkCancel').onclick = () => { endBulk(); render(); };
+    $('#bulkDelete').onclick = () => {
+      const count = bulkIds.size;
+      if (!count || !confirm(`Удалить выбранные события (${count})?`)) return;
+      stored.events = stored.events.filter(event => !bulkIds.has(event.id));
+      endBulk();
+      save();
+      toast(`Удалено: ${count}`);
+    };
+    function minutes(time) { return Number(time.slice(0,2)) * 60 + Number(time.slice(3)); }
+    function clockLabel(minute) {
+      return [Math.floor(minute / 60), minute % 60].map(value => String(value).padStart(2,'0')).join(':');
+    }
+    function renderTimeline(events) {
+      const groups = [];
+      for (const event of events) {
+        const item = {...event, from:minutes(event.start), to:minutes(event.end)};
+        const last = groups[groups.length - 1];
+        if (last && item.from < last.end) {
+          last.items.push(item);
+          last.end = Math.max(last.end, item.to);
+        } else {
+          groups.push({start:item.from, end:item.to, items:[item]});
+        }
+      }
+      const timeline = $('#dayTimeline');
+      const overlaps = groups.filter(group => group.items.length > 1);
+      timeline.hidden = !overlaps.length;
+      timeline.innerHTML = overlaps.length ? '<h3>Наложения на шкале времени</h3>' + overlaps.map(({start,end,items}) => {
+        const position = value => 100 * (value - start) / (end - start);
+        const bars = items.map((item, i) => `<span class="timeline-bar" style="left:${position(item.from)}%;width:${position(item.to)-position(item.from)}%;top:${i*17}px;--event-color:${item.color}" title="${escapeHtml(item.title)} · ${item.start}–${item.end}">${escapeHtml(item.title)}</span>`);
+        const points = new Map();
+        for (const {from,to} of items) {
+          points.set(from,(points.get(from) ?? 0) + 1);
+          points.set(to,(points.get(to) ?? 0) - 1);
+        }
+        let active = 0, prior = start;
+        const crossings = [];
+        for (const [at,change] of [...points].sort((a,b)=>a[0]-b[0])) {
+          if (active > 1 && prior < at) crossings.push(`<span class="timeline-crossing" style="left:${position(prior)}%;width:${position(at)-position(prior)}%"></span>`);
+          active += change;
+          prior = at;
+        }
+        return `<div class="timeline-group" aria-hidden="true"><div class="timeline-scale"><span>${clockLabel(start)}</span><span>${clockLabel(end)}</span></div><div class="timeline-track" style="height:${23+(items.length-1)*17}px">${bars.join('')}${crossings.join('')}</div></div>`;
+      }).join('') : '';
+    }
     function openEditor(event = null) {
       editingId = event?.id ?? null;
       $('#drawerTitle').textContent = event ? 'Редактировать событие' : 'Новое событие';
@@ -280,6 +420,12 @@
       $('#eventStart').value = event?.start ?? '09:00';
       $('#eventEnd').value = event?.end ?? '10:00';
       $('#eventColor').value = event?.color ?? defaultColor;
+      manualColor = Boolean(event);
+      $('#repeatFields').hidden = Boolean(event);
+      $('#repeatUnit').disabled = Boolean(event);
+      $('#repeatUnit').value = '';
+      $('#repeatCount').value = 6;
+      updateRepeatFields();
       $('#deleteBtn').hidden = !event;
       $('#eventTools').hidden = !event;
       $('#singleDate').hidden = !event;
@@ -428,7 +574,7 @@
     grid.addEventListener('pointerdown', e => {
       suppressClick = false;
       const button = e.target.closest('.event');
-      if (moveId || press || !e.isPrimary || e.button !== 0 || !button) return;
+      if (bulkMode || moveId || press || !e.isPrimary || e.button !== 0 || !button) return;
       press = {button, pointer:e.pointerId, type:e.pointerType, x:e.clientX, y:e.clientY, armed:false};
       press.timer = setTimeout(() => {
         press.armed = true;
@@ -500,17 +646,58 @@
       markDropTarget(null);
     });
     function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2800);}
+    function updateRepeatFields() {
+      const enabled = Boolean($('#repeatUnit').value) && !editingId;
+      $('#repeatCountLabel').hidden = !enabled;
+      $('#repeatCount').disabled = !enabled;
+      $('#repeatCount').required = enabled;
+    }
+    $('#repeatUnit').addEventListener('change', () => {
+      updateRepeatFields();
+      updateConflictWarning();
+    });
+    $('#eventTitle').addEventListener('input', () => {
+      if (!manualColor) $('#eventColor').value = stored.colors[titleKey($('#eventTitle').value)] ?? defaultColor;
+    });
+    $('#eventColor').addEventListener('input', () => { manualColor = true; });
+    $('#eventColor').addEventListener('change', () => { manualColor = true; });
+    function repeatDate(anchor, unit, step) {
+      const date = parseDate(anchor);
+      if (unit === 'daily' || unit === 'weekly') {
+        date.setDate(date.getDate() + step * (unit === 'weekly' ? 7 : 1));
+      } else {
+        const day = date.getDate();
+        date.setMonth(date.getMonth() + step * (unit === 'yearly' ? 12 : 1), 1);
+        const endOfMonth = new Date(date);
+        endOfMonth.setMonth(endOfMonth.getMonth() + 1, 0);
+        date.setDate(Math.min(day, endOfMonth.getDate()));
+      }
+      return iso(date);
+    }
     function editorDates() {
-      return editingId ? [$('#eventDate').value] : [...pickedDates].sort();
+      if (editingId) return [$('#eventDate').value];
+      const unit = $('#repeatUnit').value;
+      const count = $('#repeatCount').valueAsNumber;
+      const dates = new Set(pickedDates);
+      if (unit && Number.isInteger(count) && count >= 2 && count <= 60) {
+        for (const anchor of pickedDates) {
+          for (let step = 1; step < count; step++) {
+            dates.add(repeatDate(anchor, unit, step));
+            if (dates.size > 1000) return null;
+          }
+        }
+      }
+      return [...dates].sort();
     }
     function updateConflictWarning() {
       const start = $('#eventStart').value, end = $('#eventEnd').value;
-      const dates = start && end > start
-        ? editorDates().filter(date => date && timeConflict({id:editingId, date, start, end}).length)
-        : [];
+      const dates = editorDates();
+      const overlaps = dates && start && end > start
+        ? dates.filter(date => date && timeConflict({id:editingId, date, start, end}).length) : [];
+      const text = overlaps.length > 5 ? `${overlaps.slice(0,5).map(date=>formatDate(date,true)).join(', ')} и ещё ${overlaps.length-5}` : overlaps.map(date=>formatDate(date,true)).join(', ');
       const warning = $('#conflictBox');
-      warning.classList.toggle('show', Boolean(dates.length));
-      warning.textContent = dates.length ? `Наложение по времени: ${dates.map(date=>formatDate(date,true)).join(', ')}` : '';
+      warning.classList.toggle('show', !dates || Boolean(overlaps.length));
+      warning.textContent = dates ? (text ? `Наложение по времени: ${text}` : '') : 'Выберите меньше дат или повторов. За раз можно добавить до 1000 событий.';
     }
     form.addEventListener('input', updateConflictWarning);
     form.addEventListener('submit', e => {
@@ -518,6 +705,10 @@
       const title = $('#eventTitle').value.trim();
       const start = $('#eventStart').value, end = $('#eventEnd').value, color = $('#eventColor').value;
       const dates = editorDates();
+      if (!dates) {
+        toast('За раз можно добавить до 1000 событий');
+        return;
+      }
       if (!title || !dates.length) return;
       if (end <= start) {
         toast('Окончание должно быть позже начала');
@@ -527,6 +718,7 @@
       const overlaps = events.some(event => timeConflict(event).length);
       if (editingId) Object.assign(stored.events.find(event => event.id === editingId), events[0]);
       else stored.events.push(...events);
+      stored.colors[titleKey(title)] = color;
       setSelectedDate(dates.includes(selected) ? selected : dates[0]);
       save();
       closeEditor();
@@ -542,8 +734,35 @@
       if (!moveId) selected = iso(view);
       render();
     }
+    function enableMonthSwipe(container, change) {
+      let swipe = null, skipClick = false;
+      container.addEventListener('pointerdown', e => {
+        skipClick = false;
+        if (moveId || !e.isPrimary || !['touch','pen'].includes(e.pointerType)) return;
+        suppressClick = false;
+        swipe = {id:e.pointerId, x:e.clientX, y:e.clientY};
+      });
+      window.addEventListener('pointercancel', e => {
+        if (swipe?.id === e.pointerId) swipe = null;
+      });
+      window.addEventListener('pointerup', e => {
+        if (swipe?.id !== e.pointerId) return;
+        const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+        swipe = null;
+        if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.5 || moveId || suppressClick) return;
+        skipClick = true;
+        change(dx < 0 ? 1 : -1);
+      });
+      container.addEventListener('click', e => {
+        if (!skipClick || e.detail === 0) return;
+        skipClick = false;
+        e.stopPropagation();
+      }, true);
+    }
+    enableMonthSwipe($('#calendarCard'), changeMonth);
+    enableMonthSwipe(datePicker, changePickerMonth);
     $('#prevBtn').onclick=()=>changeMonth(-1); $('#nextBtn').onclick=()=>changeMonth(1); $('#todayBtn').onclick=()=>{setSelectedDate(iso(new Date()));render();};
-    function exportData(){const data={app:'Мамин календарь',version:1,exportedAt:new Date().toISOString(),events:stored.events};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`mamin-kalendar-${iso(new Date())}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);toast('Резервная копия сохранена');}
+    function exportData(){const data={app:'Мамин календарь',version:1,exportedAt:new Date().toISOString(),...stored};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`mamin-kalendar-${iso(new Date())}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);toast('Резервная копия сохранена');}
     function importData(){ $('#importFile').click(); }
     $('#exportBtn').onclick=exportData;$('#importBtn').onclick=importData;
     $('#importFile').addEventListener('change', async e => {
@@ -553,6 +772,7 @@
         const backup = normalizeBackup(JSON.parse(await file.text()));
         if (confirm(`Заменить текущий календарь событиями из «${file.name}»?`)) {
           stored = backup;
+          endBulk();
           save();
           toast('Календарь восстановлен');
         }
@@ -562,7 +782,7 @@
         e.target.value = '';
       }
     });
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(drawer.classList.contains('open')&&!copyPanel.hidden){cancelCopy();}else if(moveId){cancelMove();}else closeEditor();}});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(drawer.classList.contains('open')&&!copyPanel.hidden){cancelCopy();}else if(moveId){cancelMove();}else if(bulkMode){endBulk();render();}else closeEditor();}});
     render();
     const offlineStatus = $('#offlineStatus');
     function showOfflineStatus(label, ready = false) {
